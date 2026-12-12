@@ -1,0 +1,2 @@
+app_identifier("{{PREFIX}}.APPNAME")
+team_id(ENV["TEAM_ID"])

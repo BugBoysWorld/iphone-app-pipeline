@@ -1,0 +1,265 @@
+# iPhone App Pipeline
+
+Build iPhone apps by talking to Claude from your phone, wherever you are. Claude Code runs on a Mac at home, builds and signs each app with Xcode, uploads it to TestFlight, and keeps the code in a private GitHub repo. You install each new build from TestFlight and tell Claude what to change.
+
+```mermaid
+flowchart LR
+    phone["Claude app on iPhone<br/><i>start and steer the session</i>"]
+    mac["Mac at home<br/><b>Claude Code, Xcode, fastlane</b>"]
+    gh["GitHub<br/><i>one private repo per app</i>"]
+    asc["App Store Connect<br/><i>processes the build</i>"]
+    tf["TestFlight on iPhone<br/><i>install and try</i>"]
+
+    phone <-->|Remote Control| mac
+    mac -->|git push| gh
+    mac -->|"ship it" → fastlane| asc
+    asc -->|build ready| tf
+    tf -->|feedback| phone
+```
+
+One script, `setup.sh`, sets up a fresh Mac. After that, each new app takes a conversation, about five minutes of clicking in Apple's websites, and the words "Ship it."
+
+---
+
+## What you need
+
+### Accounts
+
+- [ ] **Apple Developer Program** membership, $99/year: [developer.apple.com/programs](https://developer.apple.com/programs/). Approval can take up to 48 hours.
+- [ ] **App Store Connect API key** with the **Admin** role (setup below). App Manager is **not** enough: Xcode's cloud signing needs Admin, and a key's role can't be changed later.
+- [ ] **GitHub** account.
+- [ ] **Claude** plan that includes Claude Code.
+
+### Hardware
+
+- [ ] **A Mac that stays on at home.** Apple Silicon is recommended; a Mac mini is ideal.
+- [ ] **An iPhone** for testing.
+
+### Apps
+
+| Where | App | Needed? |
+|---|---|---|
+| Mac | Xcode (Mac App Store) | Required. `setup.sh` opens the App Store page if it's missing |
+| Mac | Draw Things | Optional. Generates app icons and artwork locally, for free |
+| Mac and iPhone | Tailscale | Optional. Lets you reach the Mac from the road if the session hangs |
+| iPhone | Claude | Required. This is where you talk to Claude |
+| iPhone | TestFlight | Required. Installs the builds |
+
+`setup.sh` installs everything else: Homebrew, gh, fastlane, xcodegen, tmux, Claude Code, and the grill-me skill.
+
+---
+
+## Before you run setup: create the API key
+
+1. Go to [App Store Connect](https://appstoreconnect.apple.com) → **Users and Access** → **Integrations** → **App Store Connect API** → **Team Keys**.
+2. Click **+**, name the key (for example "Mac builds"), choose the **Admin** role, and click **Generate**.
+3. **Download the `.p8` file now.** Apple only lets you download it once. Leave it in Downloads, where `setup.sh` will find it.
+4. Note the **Key ID** (in the key's row) and the **Issuer ID** (above the table).
+5. Note your **Team ID**: [developer.apple.com](https://developer.apple.com/account) → **Membership details**.
+
+---
+
+## Quick start on a fresh Mac
+
+**1. Install Homebrew.** This also installs Apple's command-line tools, including `git`. Paste this into Terminal and follow its instructions, including the "Next steps" lines it prints at the end:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+**2. Install the GitHub CLI and sign in.** The repo is private, so you need this to download it:
+
+```bash
+brew install gh
+gh auth login
+```
+
+**3. Download this repo and run setup:**
+
+```bash
+gh repo clone BugBoysWorld/iphone-app-pipeline ~/iphone-app-pipeline
+cd ~/iphone-app-pipeline
+./setup.sh
+```
+
+Add `--dry-run` to see what it would do without changing anything.
+
+**4. Do the few things the script can't.** It prints a numbered list at the end. Usually:
+
+- In Draw Things: load a model and turn on **Settings → API Server**.
+- Turn on Screen Sharing.
+- Connect your phone:
+  1. Run `tmux attach -t apps`.
+  2. Answer any first-run questions.
+  3. Press the **spacebar** to show the QR code and scan it with your iPhone.
+  4. Press **Ctrl-B, then D**, to leave the session running.
+
+**5. Prove it works with a throwaway app** (see below).
+
+### What `setup.sh` does
+
+| Step | What happens |
+|---|---|
+| 1. Check | Confirms macOS and that the repo files are present |
+| 2. Tools | Command Line Tools, Homebrew, gh, fastlane, xcodegen, tmux. Adds Homebrew and `~/.local/bin` to `~/.zprofile` |
+| 3. Xcode | Opens the App Store if Xcode is missing; accepts the license; downloads the iOS simulator |
+| 4. Claude Code | Installs it if missing, and waits while you sign in |
+| 5. GitHub | Signs in if needed; sets your git name and email |
+| 6. Your details | Asks for your name, Team ID, bundle prefix, GitHub account, Key ID and Issuer ID. Finds the `.p8` file and checks that its name matches the Key ID. Remembers your answers (nothing secret) for next time |
+| 7. Files | Writes `~/.appstoreconnect/` (private), `~/Apps/CLAUDE.md` with your values filled in, templates, tools and the grill-me skill. **Tests the API key live** |
+| 8. Always on | Installs a login agent that keeps `claude remote-control` running in tmux and restarts it within 5 minutes if it stops. Offers to turn off sleep |
+| 9. Draw Things | Checks for it, and for its API |
+| 10. Verify | Runs `check-setup.sh` and lists what's left to do by hand |
+
+It's safe to run again. Files that haven't changed are skipped. If you've edited a file, it shows the difference and asks before replacing it, and it keeps a `.bak` copy of yours if you say yes.
+
+---
+
+## Prove it works: a throwaway first app
+
+From the Claude app on your iPhone: **Code** → the **iPhone Apps** session → send:
+
+> New app: HelloPipeline — one screen with today's date and a button that counts taps.
+
+Answer the grill-me questions (reply "yes" to accept the recommended answers), say **"Spec approved"**, do the App Store Connect checklist below, then say **"Ship it."** When the build shows up in TestFlight on your phone, every part of the pipeline works.
+
+---
+
+## Each new app: about 5 minutes in Apple's websites
+
+Apple doesn't let any tool create the app record, so each new app needs one short visit. Claude sends you this checklist with the bundle ID filled in after the first green build. Do it in this order, because each step depends on the one before. It works fine in Safari on your phone.
+
+1. **Register the bundle ID.** [developer.apple.com → Identifiers](https://developer.apple.com/account/resources/identifiers/list) → **+** → **App IDs** → **App** → Continue.
+   - Description: the app name
+   - Bundle ID: **Explicit**, paste the one Claude sent (for example `com.yourname.hellopipeline`)
+   - Capabilities: leave them alone unless the spec needs one (HealthKit, push notifications)
+   - Continue → **Register**
+2. **Create the app record.** [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**.
+   - Platform iOS, any name, English, any SKU (for example the app name)
+   - Bundle ID: the one from step 1. It only appears in this list after step 1.
+3. **Create a testing group.** Open the app → **TestFlight** → next to **Internal Testing** tap **+** → name it "Me".
+4. **Add yourself** as a tester, and leave **Enable automatic distribution** on.
+5. Tell Claude **"Record created,"** then **"Ship it."**
+
+If you create the group *after* a build was uploaded, open the group's **Builds** tab, tap **+** and add that build. Builds after that arrive on their own. "Ready to Submit" only matters for external testers and the App Store, so you can ignore it.
+
+---
+
+## Day-to-day: what to say
+
+| You say | Claude does |
+|---|---|
+| `New app: <Name> — <idea>` | Interviews you with **grill-me**, one question at a time with a recommended answer each, then writes `SPEC.md` and waits |
+| `Spec approved` | Creates the project, the private GitHub repo and a first icon, then builds and tests until green. Sends you the App Store Connect checklist |
+| `Record created` | Notes that the app record exists and continues |
+| `Ship it` | Builds, signs, uploads to TestFlight, commits, tags `build-N` and pushes |
+| `Grill me on <feature>` | Interviews you about a new feature and updates the spec |
+| `New version 1.1` | Raises the version number (the build number counts up on its own) |
+| `Wrap up` | Updates the app's `CLAUDE.md` with status and next steps, commits and pushes |
+| `Pull and ship` | Pulls changes made elsewhere (such as from a cloud session), builds and ships |
+
+Claude never uploads to TestFlight unless you say "Ship it" or "Pull and ship."
+
+TestFlight processing takes about 10–30 minutes after an upload. TestFlight emails you when the build is ready.
+
+---
+
+## Icons and images (Draw Things)
+
+When Draw Things is running with its API Server turned on, Claude makes four icon options for each new app. It saves them in the app's `design/icons/` folder and pushes them, so you can look at them in the GitHub app and pick one. Icons are 1024×1024 with no transparency, square corners (iOS rounds them) and no text (image models garble lettering).
+
+If Draw Things is closed, Claude's image script opens it in the background. If an app might ever go on the App Store, use a model that allows commercial use: **FLUX.1 schnell** does, **FLUX.1 dev** does not.
+
+---
+
+## Working away from home
+
+You don't need to do anything special: the Claude app on your phone talks to the Mac over the internet. If the Mac session stops answering:
+
+1. Wait 5 minutes. The login agent restarts a session that has stopped.
+2. Use Tailscale and Screen Sharing to reach the Mac, then run `tmux attach -t apps` to see what's wrong.
+3. Or keep working in a cloud session (claude.ai/code) pointed at the app's repo. It can write code and push, but it can't run Xcode. When the Mac is back, say **"Pull and ship."**
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Claude built a **web app** instead of an iPhone app | The session wasn't the Mac session (it was a new cloud session), or it started before `CLAUDE.md` existed | In the Claude app, pick the **iPhone Apps** session. Restart it: `tmux kill-session -t apps`, then `launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc` |
+| "Cloud signing permission error" / "No profiles found" on Ship it | API key isn't Admin | Make a new key with the **Admin** role and run `./setup.sh` again with its Key ID. Revoke the old key |
+| Bundle ID isn't in the New App list | Bundle ID not registered yet | Register it first (step 1 of the checklist) |
+| Upload refused: "bundle ID not found" | No app record yet | Do the App Store Connect checklist, then Ship it again |
+| Build uploaded but not on the phone | Not in a testing group, or the group was created after the build | Add yourself to an internal group; add the build in the group's **Builds** tab |
+| Build stuck on "Missing Compliance" | Encryption question unanswered | `CLAUDE.md` sets `ITSAppUsesNonExemptEncryption = NO`; ask Claude to check `project.yml` |
+| Duplicate build number | Versioning not set up | `VERSIONING_SYSTEM: apple-generic` must be in `project.yml` |
+| Session missing from the Claude **desktop** app | The desktop app only lists sessions it started itself | Use the phone app, [claude.ai/code](https://claude.ai/code) in a browser, or `tmux attach -t apps` |
+| `launchctl bootstrap` says "Input/output error" | The agent is already loaded | Check with `launchctl print gui/$(id -u)/local.iphone-app-pipeline.claude-rc`. If it's loaded, you're fine |
+| tmux session `apps` won't start | `claude` or `tmux` not on PATH for the login agent | Check `~/Library/Logs/claude-rc.log` and `/tmp/claude-rc.err`; run `./setup.sh` again |
+| Phone asks you to approve every command | Command missing from the allow list | Add it to `~/Apps/.claude/settings.json` |
+| Draw Things "can't reach" | App closed, or API Server off | Open Draw Things → Settings → turn on **API Server** (port 7860) |
+| `claude plugin install …` says "not found" | Not needed | `setup.sh` copies grill-me straight from [mattpocock/skills](https://github.com/mattpocock/skills) |
+
+Check everything at any time:
+
+```bash
+bash ~/Apps/_templates/tools/check-setup.sh
+```
+
+---
+
+## What's where
+
+**In this repo**
+
+```
+setup.sh                 interactive installer (run once, safe to re-run)
+uninstall.sh             removes what setup added, asking first
+templates/
+  CLAUDE.md              standing rules for Claude ({{PLACEHOLDERS}} filled in by setup)
+  app-CLAUDE.md          per-app status file template
+  settings.json          commands Claude can run without asking
+  launchagent.plist      keeps the session running
+  fastlane/              Appfile, Fastfile (the "beta" lane), .env
+tools/
+  check-setup.sh         read-only checker
+  gen-image.py           Draw Things image generator
+  start-claude-rc.sh     starts the tmux + Remote Control session
+  verify-asc-key.rb      tests the API key with one read-only request
+```
+
+**On the Mac after setup**
+
+```
+~/Apps/CLAUDE.md                     standing rules (every app)
+~/Apps/.claude/settings.json         pre-approved commands
+~/Apps/_templates/                   per-app template, fastlane files, tools
+~/Apps/<AppName>/                    one folder per app, each its own private repo
+~/.appstoreconnect/                  API key + env (private; never in a repo)
+~/.claude/skills/grill-me/           the interview skill
+~/Library/LaunchAgents/local.iphone-app-pipeline.claude-rc.plist
+~/.config/iphone-app-pipeline/config remembered setup answers (no secrets)
+```
+
+---
+
+## Security notes
+
+- The API key lives only in `~/.appstoreconnect` (folder `700`, files `600`). Repos ignore `*.p8`. Claude's rules forbid reading, copying or committing it.
+- An Admin key can do a lot in App Store Connect. Keep it on this Mac only, and revoke it if the Mac is lost.
+- Every app repo is created **private**.
+- Remote Control sessions are tied to your Claude account. Anyone signed in to your Claude account can drive the Mac session, so protect that account with a strong password and two-factor authentication.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+It asks before each part, and it never touches your apps, their repos or the Homebrew tools.
+
+## Credits
+
+- [grill-me](https://github.com/mattpocock/skills) by Matt Pocock (MIT)
+- [fastlane](https://fastlane.tools), [XcodeGen](https://github.com/yonaskolb/XcodeGen), [Draw Things](https://drawthings.ai)
+- [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control)

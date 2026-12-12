@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xcodegen:*)",
+      "Bash(xcodebuild:*)",
+      "Bash(xcrun simctl:*)",
+      "Bash(fastlane:*)",
+      "Bash(git:*)",
+      "Bash(gh repo create:*)",
+      "Bash(python3 ~/Apps/_templates/tools/gen-image.py:*)",
+      "Bash(sips:*)"
+    ]
+  }
+}
