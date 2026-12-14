@@ -92,7 +92,7 @@ Add `--dry-run` to see what it would do without changing anything.
   1. Run `tmux attach -t apps`.
   2. Answer any first-run questions.
   3. Press the **spacebar** to show the QR code and scan it with your iPhone.
-  4. Press **Ctrl-B, then D**, to leave the session running.
+  4. Press **Ctrl-B, then D**, to leave the session running. Don't use Ctrl-C: it stops Claude. (The start script restarts it after 5 seconds, but your phone may need to reconnect.)
 
 **5. Prove it works with a throwaway app** (see below).
 
@@ -195,6 +195,7 @@ You don't need to do anything special: the Claude app on your phone talks to the
 | Duplicate build number | Versioning not set up | `VERSIONING_SYSTEM: apple-generic` must be in `project.yml` |
 | Session missing from the Claude **desktop** app | The desktop app only lists sessions it started itself | Use the phone app, [claude.ai/code](https://claude.ai/code) in a browser, or `tmux attach -t apps` |
 | `launchctl bootstrap` says "Input/output error" | The agent is already loaded | Check with `launchctl print gui/$(id -u)/local.iphone-app-pipeline.claude-rc`. If it's loaded, you're fine |
+| `tmux attach` says "no sessions" | Claude was stopped (Ctrl-C while attached, or it crashed) | `launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc`, or wait up to 5 minutes for the login agent. Leave an attached session with Ctrl-B, then D |
 | tmux session `apps` won't start | `claude` or `tmux` not on PATH for the login agent | Check `~/Library/Logs/claude-rc.log` and `/tmp/claude-rc.err`; run `./setup.sh` again |
 | Phone asks you to approve every command | Command missing from the allow list | Add it to `~/Apps/.claude/settings.json` |
 | Draw Things "can't reach" | App closed, or API Server off | Open Draw Things → Settings → turn on **API Server** (port 7860) |

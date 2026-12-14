@@ -22,4 +22,13 @@ fi
 
 echo "$(date '+%F %T') starting tmux session '$SESSION'" >> "$LOG"
 # --spawn same-dir skips the first-run "spawn mode" question, which would hang an unattended start.
-tmux new-session -d -s "$SESSION" -c "$HOME/Apps" claude remote-control --spawn same-dir --name "iPhone Apps"
+# The loop restarts Claude if it exits (for example after Ctrl-C while attached), so the
+# tmux session stays up. To leave an attached session, press Ctrl-B then D.
+tmux new-session -d -s "$SESSION" -c "$HOME/Apps" /bin/zsh -lc '
+  trap "" INT
+  while true; do
+    claude remote-control --spawn same-dir --name "iPhone Apps"
+    echo
+    echo "Claude exited. Restarting in 5 seconds. (To leave this window: Ctrl-B, then D.)"
+    sleep 5
+  done'
