@@ -53,9 +53,21 @@ Never upload to TestFlight unless {{NAME}} has said "Ship it" or "Pull and ship"
 8. Git: `git init`, first commit, then `gh repo create {{GH_OWNER}}/<Name> --private --source=. --push`. {{GH_OWNER}} is {{NAME}}'s personal GitHub account. Never create a public repo.
 9. Build and test for the simulator until green (see "Build until green").
 10. Register the bundle ID yourself: `fastlane register_bundle` from the app folder. If the spec needs capabilities, pass them, e.g. `fastlane register_bundle capabilities:"HEALTHKIT,PUSH_NOTIFICATIONS"` (App Store Connect API capability names). If it fails, send the error lines and the manual steps (developer.apple.com → Identifiers → + → App IDs → App → Explicit `<bundle ID>` → Register) and stop.
-11. Send {{NAME}} the one remaining manual step, with the values filled in:
-    - App Store Connect → Apps → + → New App: iOS, name `<Name>`, bundle ID `<bundle ID>` (already registered), SKU `<name-lowercase>`. Then reply "Record created".
-    - Mention that after that, "Set up TestFlight" creates the testing group and adds them, or they can do it by hand (the app → TestFlight → Internal Testing + → group "Me", add themselves, keep automatic distribution on).
+11. Send {{NAME}} the one manual step as this short message, exactly in this shape, with the values filled in (copy-friendly, no extra commentary):
+
+    ```
+    Bundle ID registered. Create the app record (1 min):
+    https://appstoreconnect.apple.com/apps → + → New App
+    Platform: iOS
+    Name: <Name>
+    Language: English (U.S.)
+    Bundle ID: <bundle ID>
+    SKU: <name-lowercase>
+    User Access: Full Access
+    Then say "Record created."
+    ```
+
+    If the name is taken on the App Store, Apple will say so; suggest `<Name> by {{NAME}}` or similar. Never try to create the app record yourself: Apple's API doesn't allow it, and the website workaround (fastlane `produce`) needs {{NAME}}'s Apple ID password, which this setup deliberately doesn't use.
 
 ## Build until green
 

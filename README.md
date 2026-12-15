@@ -135,7 +135,23 @@ Apple doesn't let any tool create an app record, so that one step is yours. Clau
 | 2. Create the app record | **You**, about a minute; works in Safari on your phone | See below |
 | 3. TestFlight group "Me" with you in it | **Claude**, when you say **"Set up TestFlight"** | `fastlane testflight_setup`. Claude asks first, because this changes the app's record |
 
-**Creating the app record:** [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**. Choose iOS, any name, English, the bundle ID Claude sent (it's already in the list), and any SKU, such as the app name. Then tell Claude **"Record created."**
+**Creating the app record:** Claude sends you a message like this, with every value filled in:
+
+```
+Bundle ID registered. Create the app record (1 min):
+https://appstoreconnect.apple.com/apps → + → New App
+Platform: iOS
+Name: HelloPipeline
+Language: English (U.S.)
+Bundle ID: com.yourname.hellopipeline
+SKU: hellopipeline
+User Access: Full Access
+Then say "Record created."
+```
+
+Tap the link, choose **+ → New App**, fill in the fields from the message (the bundle ID is already in the list), click **Create**, then tell Claude **"Record created."**
+
+**Why this one step stays manual:** Apple's API doesn't allow creating app records. The only workaround (fastlane `produce`) signs in with your Apple ID password, needs a fresh two-factor login every few weeks, and relies on Apple's private website calls. This setup deliberately doesn't use it, so no Apple ID password is stored on the Mac.
 
 Then:
 
