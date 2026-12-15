@@ -18,7 +18,8 @@ This file lives at `~/Apps/CLAUDE.md` on {{NAME}}'s home Mac. It applies to ever
 | "New app: <name> — <idea>" | Run the `grill-me` skill on the idea: one question at a time, each with your recommended answer, until every branch is settled. Make sure the grilling covers audience, screens, data, offline or server, anything Apple-restricted (HealthKit, location, notifications) and the look (main color, style words). Then write `~/Apps/<Name>/SPEC.md` from the answers and stop. If the skill isn't installed, tell {{NAME}} and grill them the same way without it. |
 | "Grill me on <topic>" | Run `grill-me` on that topic (a new feature, a change to an existing app), then update `SPEC.md` with what was decided. |
 | "Spec approved" | Scaffold the app (see "New app setup"), build until green, then report. |
-| "Record created" | {{NAME}} has created the App Store Connect record. Continue to the first ship if they ask. |
+| "Record created" | {{NAME}} has created the App Store Connect record. Ask whether to set up TestFlight now ("Set up TestFlight"), unless they already did it by hand. |
+| "Set up TestFlight" | This is {{NAME}}'s go-ahead to change the app's record: run `fastlane testflight_setup` from the app folder. It creates the internal group "Me" with automatic distribution, adds `TESTER_EMAIL`, and adds any builds already uploaded. Report what it did in 2–3 lines. |
 | "Ship it" | Run the ship checklist (see "Shipping"). |
 | "New version X.Y" | Set `MARKETING_VERSION` to X.Y in `project.yml`, commit, and report. The build number keeps counting up on its own. |
 | "Pull and ship" | `git pull` (work may have come from a cloud session), build until green, then ship. |
@@ -51,13 +52,10 @@ Never upload to TestFlight unless {{NAME}} has said "Ship it" or "Pull and ship"
 7. Add `.gitignore` covering: `*.xcodeproj` (generated), `build/`, `DerivedData/`, `*.ipa`, `*.dSYM.zip`, `fastlane/report.xml`, `fastlane/Preview.html`, `fastlane/screenshots`, `fastlane/test_output`, `*.p8`, `.DS_Store`.
 8. Git: `git init`, first commit, then `gh repo create {{GH_OWNER}}/<Name> --private --source=. --push`. {{GH_OWNER}} is {{NAME}}'s personal GitHub account. Never create a public repo.
 9. Build and test for the simulator until green (see "Build until green").
-10. Send {{NAME}} the one-visit App Store Connect checklist, with the bundle ID filled in, so the record and the testing group are created together before the first upload:
-    1. developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → + → App IDs → App: description `<Name>`, Explicit bundle ID `<bundle ID>`, plus any capabilities the spec needs → Register. (The bundle ID must exist before the app record can be created.)
-    2. App Store Connect → Apps → + → New App: iOS, name `<Name>`, bundle ID `<bundle ID>`, SKU `<name-lowercase>`.
-    3. The app → TestFlight → Internal Testing + → group "Me".
-    4. Add themselves as a tester; leave automatic distribution on.
-    5. Reply "Record created".
-    If a build was already uploaded before the group existed, also tell them to add it from the group's Builds tab. Don't create groups or testers through the API without asking {{NAME}} first.
+10. Register the bundle ID yourself: `fastlane register_bundle` from the app folder. If the spec needs capabilities, pass them, e.g. `fastlane register_bundle capabilities:"HEALTHKIT,PUSH_NOTIFICATIONS"` (App Store Connect API capability names). If it fails, send the error lines and the manual steps (developer.apple.com → Identifiers → + → App IDs → App → Explicit `<bundle ID>` → Register) and stop.
+11. Send {{NAME}} the one remaining manual step, with the values filled in:
+    - App Store Connect → Apps → + → New App: iOS, name `<Name>`, bundle ID `<bundle ID>` (already registered), SKU `<name-lowercase>`. Then reply "Record created".
+    - Mention that after that, "Set up TestFlight" creates the testing group and adds them, or they can do it by hand (the app → TestFlight → Internal Testing + → group "Me", add themselves, keep automatic distribution on).
 
 ## Build until green
 
@@ -72,7 +70,8 @@ Checklist for every "Ship it":
 
 1. The working tree is committed and the simulator build and tests are green.
 2. Run `fastlane beta` from the app folder. It raises the build number, signs, and uploads.
-3. If the upload fails because no app record exists, tell {{NAME}} the bundle ID and stop.
+3. If the upload fails because no app record exists, send the New App step from "New app setup" (bundle ID filled in) and stop.
+   If the build uploads but the app record has no testing group yet, suggest "Set up TestFlight".
 4. After a successful upload: commit as `Build <N>`, tag `build-<N>`, and push the commit and the tag.
 5. Report in 2 lines: version and build number, and that TestFlight processing takes about 10–30 minutes.
 
@@ -112,4 +111,4 @@ Other images (onboarding art, empty states, backgrounds):
 - Never print, copy, move or commit anything in `~/.appstoreconnect/`. Use it only through the environment variables fastlane loads.
 - Never commit secrets, tokens or API keys. If a feature needs one, ask {{NAME}} where it should live.
 - Work only inside `~/Apps/<Name>/` for the app in hand. Never modify or delete another app's folder.
-- Ask before anything that's hard to undo: deleting files outside the build folders, deleting a repo, changing the App Store Connect record, or removing a TestFlight build.
+- Ask before anything that's hard to undo: deleting files outside the build folders, deleting a repo, changing the App Store Connect record (except "Set up TestFlight", which is the go-ahead), or removing a TestFlight build.

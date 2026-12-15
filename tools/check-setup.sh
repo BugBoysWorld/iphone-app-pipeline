@@ -37,6 +37,8 @@ if [ -f "$ASC/env" ]; then
       ok "env: $v is set"
     fi
   done
+  TE=$(grep -E "^TESTER_EMAIL=" "$ASC/env" | cut -d= -f2- | tr -d '"')
+  [ -n "$TE" ] && ok "env: TESTER_EMAIL is set ($TE)" || warn "env: TESTER_EMAIL missing; 'Set up TestFlight' needs it (re-run setup.sh)"
   KP=$(grep -E "^ASC_KEY_PATH=" "$ASC/env" | cut -d= -f2- | tr -d '"')
   KP="${KP/#\~/$HOME}"
   [ -n "$KP" ] && { [ -f "$KP" ] && ok "ASC_KEY_PATH points to a real file" || bad "ASC_KEY_PATH points to a file that doesn't exist: $KP"; }
@@ -108,7 +110,9 @@ else
   bad "~/Apps/_templates/fastlane/Appfile missing"
 fi
 if [ -f "$F/Fastfile" ]; then
-  grep -q "lane :beta" "$F/Fastfile" && ok "Fastfile has the beta lane" || bad "Fastfile has no 'lane :beta'"
+  for ln in beta register_bundle testflight_setup; do
+    grep -q "lane :$ln" "$F/Fastfile" && ok "Fastfile has the $ln lane" || bad "Fastfile has no '$ln' lane (re-run setup.sh)"
+  done
   if [ -n "$RUBY" ]; then "$RUBY" -c "$F/Fastfile" >/dev/null 2>&1 && ok "Fastfile syntax OK" || bad "Fastfile has a syntax error (check curly quotes from copy-paste)"; fi
   grep -q "[“”‘’]" "$F/Fastfile" "$F/Appfile" 2>/dev/null && bad "Curly quotes found in Fastfile/Appfile; replace them with straight quotes"
 else

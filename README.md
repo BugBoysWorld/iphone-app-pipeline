@@ -17,7 +17,7 @@ flowchart LR
     tf -->|feedback| phone
 ```
 
-One script, `setup.sh`, sets up a fresh Mac. After that, each new app takes a conversation, about five minutes of clicking in Apple's websites, and the words "Ship it."
+One script, `setup.sh`, sets up a fresh Mac. After that, each new app takes a conversation, one minute in App Store Connect, and the words "Ship it."
 
 ---
 
@@ -105,7 +105,7 @@ Add `--dry-run` to see what it would do without changing anything.
 | 3. Xcode | Opens the App Store if Xcode is missing; accepts the license; downloads the iOS simulator |
 | 4. Claude Code | Installs it if missing, and waits while you sign in |
 | 5. GitHub | Signs in if needed; sets your git name and email |
-| 6. Your details | Asks for your name, Team ID, bundle prefix, GitHub account, Key ID and Issuer ID. Finds the `.p8` file and checks that its name matches the Key ID. Remembers your answers (nothing secret) for next time |
+| 6. Your details | Asks for your name, Team ID, bundle prefix, GitHub account, TestFlight email, Key ID and Issuer ID. Finds the `.p8` file and checks that its name matches the Key ID. Remembers your answers (nothing secret) for next time |
 | 7. Files | Writes `~/.appstoreconnect/` (private), `~/Apps/CLAUDE.md` with your values filled in, templates, tools and the grill-me skill. **Tests the API key live** |
 | 8. Always on | Installs a login agent that keeps `claude remote-control` running in tmux and restarts it within 5 minutes if it stops. Offers to turn off sleep |
 | 9. Draw Things | Checks for it, and for its API |
@@ -121,27 +121,36 @@ From the Claude app on your iPhone: **Code** → the **iPhone Apps** session →
 
 > New app: HelloPipeline — one screen with today's date and a button that counts taps.
 
-Answer the grill-me questions (reply "yes" to accept the recommended answers), say **"Spec approved"**, do the App Store Connect checklist below, then say **"Ship it."** When the build shows up in TestFlight on your phone, every part of the pipeline works.
+Answer the grill-me questions (reply "yes" to accept the recommended answers), then say **"Spec approved."** Create the app record when Claude asks (see below), then say **"Set up TestFlight"** and **"Ship it."** When the build shows up in TestFlight on your phone, every part of the pipeline works.
 
 ---
 
-## Each new app: about 5 minutes in Apple's websites
+## Each new app: one step in App Store Connect
 
-Apple doesn't let any tool create the app record, so each new app needs one short visit. Claude sends you this checklist with the bundle ID filled in after the first green build. Do it in this order, because each step depends on the one before. It works fine in Safari on your phone.
+Apple doesn't let any tool create an app record, so that one step is yours. Claude does the rest:
 
-1. **Register the bundle ID.** [developer.apple.com → Identifiers](https://developer.apple.com/account/resources/identifiers/list) → **+** → **App IDs** → **App** → Continue.
-   - Description: the app name
-   - Bundle ID: **Explicit**, paste the one Claude sent (for example `com.yourname.hellopipeline`)
-   - Capabilities: leave them alone unless the spec needs one (HealthKit, push notifications)
-   - Continue → **Register**
-2. **Create the app record.** [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**.
-   - Platform iOS, any name, English, any SKU (for example the app name)
-   - Bundle ID: the one from step 1. It only appears in this list after step 1.
-3. **Create a testing group.** Open the app → **TestFlight** → next to **Internal Testing** tap **+** → name it "Me".
-4. **Add yourself** as a tester, and leave **Enable automatic distribution** on.
-5. Tell Claude **"Record created,"** then **"Ship it."**
+| Step | Who | How |
+|---|---|---|
+| 1. Register the bundle ID | **Claude**, automatically after the first green build | `fastlane register_bundle`, adding any capabilities the spec needs (HealthKit, push notifications) |
+| 2. Create the app record | **You**, about a minute; works in Safari on your phone | See below |
+| 3. TestFlight group "Me" with you in it | **Claude**, when you say **"Set up TestFlight"** | `fastlane testflight_setup`. Claude asks first, because this changes the app's record |
 
-If you create the group *after* a build was uploaded, open the group's **Builds** tab, tap **+** and add that build. Builds after that arrive on their own. "Ready to Submit" only matters for external testers and the App Store, so you can ignore it.
+**Creating the app record:** [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**. Choose iOS, any name, English, the bundle ID Claude sent (it's already in the list), and any SKU, such as the app name. Then tell Claude **"Record created."**
+
+Then:
+
+1. Say **"Set up TestFlight."** Claude creates an internal group called "Me" with automatic distribution, adds your Apple ID (the email you gave `setup.sh`), and adds any builds already uploaded.
+2. Say **"Ship it."** The build reaches TestFlight on your phone in about 10–30 minutes. TestFlight emails you when it's ready.
+
+"Ready to Submit" only matters for external testers and the App Store, so you can ignore it.
+
+<details>
+<summary>Doing steps 1 and 3 by hand instead</summary>
+
+1. **Bundle ID:** [developer.apple.com → Identifiers](https://developer.apple.com/account/resources/identifiers/list) → **+** → **App IDs** → **App** → Continue. Enter a description, choose **Explicit**, paste the bundle ID, add any capabilities → Continue → **Register**. This must come before the app record: a bundle ID only appears in the New App list once it's registered.
+2. **TestFlight group:** open the app → **TestFlight** → next to **Internal Testing** tap **+** → name it "Me". Add yourself and leave **Enable automatic distribution** on. If a build was uploaded before the group existed, open the group's **Builds** tab, tap **+** and add it.
+
+</details>
 
 ---
 
@@ -150,8 +159,9 @@ If you create the group *after* a build was uploaded, open the group's **Builds*
 | You say | Claude does |
 |---|---|
 | `New app: <Name> — <idea>` | Interviews you with **grill-me**, one question at a time with a recommended answer each, then writes `SPEC.md` and waits |
-| `Spec approved` | Creates the project, the private GitHub repo and a first icon, then builds and tests until green. Sends you the App Store Connect checklist |
-| `Record created` | Notes that the app record exists and continues |
+| `Spec approved` | Creates the project, the private GitHub repo and a first icon, builds and tests until green, registers the bundle ID, then sends you the New App step |
+| `Record created` | Notes that the app record exists and offers to set up TestFlight |
+| `Set up TestFlight` | Creates the internal group "Me" with automatic distribution and adds you (this is your go-ahead to change the app's record) |
 | `Ship it` | Builds, signs, uploads to TestFlight, commits, tags `build-N` and pushes |
 | `Grill me on <feature>` | Interviews you about a new feature and updates the spec |
 | `New version 1.1` | Raises the version number (the build number counts up on its own) |
@@ -188,9 +198,10 @@ You don't need to do anything special: the Claude app on your phone talks to the
 |---|---|---|
 | Claude built a **web app** instead of an iPhone app | The session wasn't the Mac session (it was a new cloud session), or it started before `CLAUDE.md` existed | In the Claude app, pick the **iPhone Apps** session. Restart it: `tmux kill-session -t apps`, then `launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc` |
 | "Cloud signing permission error" / "No profiles found" on Ship it | API key isn't Admin | Make a new key with the **Admin** role and run `./setup.sh` again with its Key ID. Revoke the old key |
-| Bundle ID isn't in the New App list | Bundle ID not registered yet | Register it first (step 1 of the checklist) |
-| Upload refused: "bundle ID not found" | No app record yet | Do the App Store Connect checklist, then Ship it again |
-| Build uploaded but not on the phone | Not in a testing group, or the group was created after the build | Add yourself to an internal group; add the build in the group's **Builds** tab |
+| Bundle ID isn't in the New App list | Bundle ID not registered yet | Ask Claude to run `fastlane register_bundle`, or register it by hand (see "Doing steps 1 and 3 by hand") |
+| Upload refused: "bundle ID not found" | No app record yet | Create the app record, then Ship it again |
+| Build uploaded but not on the phone | Not in a testing group, or the group was created after the build | Say **"Set up TestFlight"**. It adds you, and adds builds that are already uploaded |
+| "Set up TestFlight" can't add you | Your email isn't a user on the App Store Connect account, or `TESTER_EMAIL` is missing | Use the Apple ID email you sign in to App Store Connect with; re-run `./setup.sh` to change it |
 | Build stuck on "Missing Compliance" | Encryption question unanswered | `CLAUDE.md` sets `ITSAppUsesNonExemptEncryption = NO`; ask Claude to check `project.yml` |
 | Duplicate build number | Versioning not set up | `VERSIONING_SYSTEM: apple-generic` must be in `project.yml` |
 | Session missing from the Claude **desktop** app | The desktop app only lists sessions it started itself | Use the phone app, [claude.ai/code](https://claude.ai/code) in a browser, or `tmux attach -t apps` |
@@ -221,7 +232,7 @@ templates/
   app-CLAUDE.md          per-app status file template
   settings.json          commands Claude can run without asking
   launchagent.plist      keeps the session running
-  fastlane/              Appfile, Fastfile (the "beta" lane), .env
+  fastlane/              Appfile, Fastfile (beta, register_bundle, testflight_setup lanes), .env
 tools/
   check-setup.sh         read-only checker
   gen-image.py           Draw Things image generator

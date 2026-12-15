@@ -260,7 +260,7 @@ ok "git commits as $(git config --global user.name 2>/dev/null) <$(git config --
 # =====================================================================
 step "Your details"
 # Defaults: last run's answers, then the existing env file, then sensible guesses. Nothing secret is saved here.
-NAME=""; PREFIX=""; TEAM_ID=""; GH_OWNER=""; ASC_KEY_ID=""; ASC_ISSUER_ID=""
+NAME=""; PREFIX=""; TEAM_ID=""; GH_OWNER=""; ASC_KEY_ID=""; ASC_ISSUER_ID=""; TESTER_EMAIL=""
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
 envval() { grep -E "^$1=" "$ASC/env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"'; }
@@ -269,6 +269,8 @@ envval() { grep -E "^$1=" "$ASC/env" 2>/dev/null | head -1 | cut -d= -f2- | tr -
 [ -z "$ASC_ISSUER_ID" ] && ASC_ISSUER_ID="$(envval ASC_ISSUER_ID)"
 [ -z "$NAME" ] && NAME="$(git config --global user.name 2>/dev/null | awk '{print $1}')"
 [ -z "$GH_OWNER" ] && GH_OWNER="$(gh api user -q .login 2>/dev/null)"
+[ -z "$TESTER_EMAIL" ] && TESTER_EMAIL="$(envval TESTER_EMAIL)"
+[ -z "$TESTER_EMAIL" ] && TESTER_EMAIL="$(git config --global user.email 2>/dev/null)"
 
 info "Where to find these:"
 info "  Team ID: developer.apple.com > Account > Membership details (10 characters)"
@@ -281,6 +283,7 @@ ask TEAM_ID  "Apple Team ID" "$TEAM_ID" "^[A-Z0-9]{10}$" "A Team ID is 10 capita
 ask PREFIX   "Bundle ID prefix (reverse domain, e.g. com.yourname)" "$PREFIX" "^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$" "Use lowercase like com.yourname."
 ask GH_OWNER "GitHub account for app repos" "$GH_OWNER" "^[A-Za-z0-9-]+$" "Just the account name, no URL."
 ask ASC_KEY_ID "App Store Connect Key ID" "$ASC_KEY_ID" "^[A-Z0-9]{10}$" "A Key ID is 10 capital letters and digits."
+ask TESTER_EMAIL "Your Apple ID email (added to each app's TestFlight group)" "$TESTER_EMAIL" "^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$" "That isn't an email address."
 ask ASC_ISSUER_ID "App Store Connect Issuer ID" "$ASC_ISSUER_ID" "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" "The Issuer ID looks like 12345678-abcd-1234-abcd-1234567890ab."
 
 # Find the .p8 key file.
@@ -319,6 +322,7 @@ TEAM_ID='$TEAM_ID'
 GH_OWNER='$GH_OWNER'
 ASC_KEY_ID='$ASC_KEY_ID'
 ASC_ISSUER_ID='$ASC_ISSUER_ID'
+TESTER_EMAIL='$TESTER_EMAIL'
 EOF
   ok "Saved your answers as defaults for next time (${CONF/#$HOME/~})"
 fi
@@ -336,7 +340,7 @@ else
   fi
   chmod 600 "$KEY_DEST"
   TMP_ENV="$(mktemp)"
-  printf 'ASC_KEY_ID=%s\nASC_ISSUER_ID=%s\nASC_KEY_PATH=%s\nTEAM_ID=%s\n' "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_DEST" "$TEAM_ID" > "$TMP_ENV"
+  printf 'ASC_KEY_ID=%s\nASC_ISSUER_ID=%s\nASC_KEY_PATH=%s\nTEAM_ID=%s\nTESTER_EMAIL=%s\n' "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$KEY_DEST" "$TEAM_ID" "$TESTER_EMAIL" > "$TMP_ENV"
   install_file "$TMP_ENV" "$ASC/env" 600
   rm -f "$TMP_ENV"
 fi
