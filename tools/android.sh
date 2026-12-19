@@ -22,7 +22,7 @@ say()  { print -r -- "$*"; }
 fail() { print -r -- "✘ $*"; exit 1; }
 
 package_name() {
-  grep -E '^\s*applicationId\s*=' "$AND/app/build.gradle.kts" 2>/dev/null | head -1 | sed -E 's/.*"([^"]+)".*/\1/'
+  grep -E '^[[:space:]]*applicationId[[:space:]]*=' "$AND/app/build.gradle.kts" 2>/dev/null | head -1 | sed -E 's/.*"([^"]+)".*/\1/'
 }
 
 app_name() { basename "$APP_DIR"; }
@@ -45,7 +45,7 @@ for a in data:
 
 ios_version() {
   # Keep Android's version name in step with the iPhone app's MARKETING_VERSION.
-  grep -E '^\s*MARKETING_VERSION:' "$APP_DIR/project.yml" 2>/dev/null | head -1 | sed -E 's/.*:\s*"?([^"]+)"?\s*$/\1/'
+  grep -E '^[[:space:]]*MARKETING_VERSION:' "$APP_DIR/project.yml" 2>/dev/null | head -1 | sed -E 's/.*:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/'
 }
 
 next_build_number() {
@@ -90,7 +90,9 @@ smoke)
   fi
   adb install -r "$apk" >/dev/null || fail "adb install failed"
   adb logcat -c
-  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  activity="$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$pkg" 2>/dev/null | tr -d '\r' | tail -1)"
+  case "$activity" in */*) ;; *) fail "Couldn't find the launcher activity for $pkg" ;; esac
+  adb shell am start -W -n "$activity" >/dev/null 2>&1
   sleep 6
   mkdir -p "$APP_DIR/design"
   adb exec-out screencap -p > "$APP_DIR/design/android-screenshot.png"
