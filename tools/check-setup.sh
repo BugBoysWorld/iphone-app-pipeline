@@ -129,5 +129,34 @@ else
   warn "Draw Things not installed (optional; Claude uses placeholder icons without it)"
 fi
 
+section "Android (optional)"
+AK="$HOME/.androidkeys"
+if [ ! -f "$AK/env" ]; then
+  warn "Android not set up (optional; run setup.sh and answer yes to Android)"
+else
+  aval() { grep -E "^$1=" "$AK/env" | head -1 | cut -d= -f2-; }
+  [ "$(perm "$AK")" = "700" ] && ok "~/.androidkeys exists (private)" || warn "~/.androidkeys permissions are $(perm "$AK"); run: chmod 700 ~/.androidkeys"
+  KS="$(aval ANDROID_KEYSTORE)"
+  [ -f "$KS" ] && [ "$(perm "$KS")" = "600" ] && ok "Signing key in place" || bad "Signing key missing or not private: $KS"
+  [ -n "$(aval ANDROID_STORE_PASSWORD)" ] && ok "Signing key password saved in env" || bad "ANDROID_STORE_PASSWORD missing from ~/.androidkeys/env"
+  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then ok "Java: $("$JAVA_HOME/bin/java" -version 2>&1 | head -1)"; else bad "JAVA_HOME not set to a JDK (open a new Terminal window, or re-run setup.sh)"; fi
+  [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ] && ok "ANDROID_HOME set" || bad "ANDROID_HOME not set (open a new Terminal window, or re-run setup.sh)"
+  for t in sdkmanager adb emulator gradle firebase; do have "$t" && ok "$t installed" || bad "$t not found on PATH"; done
+  if [ -n "${ANDROID_HOME:-}" ]; then
+    ls "$ANDROID_HOME/platforms" 2>/dev/null | grep -q android- && ok "Android platform: $(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)" || bad "No Android platform installed"
+  fi
+  have avdmanager && { avdmanager list avd -c 2>/dev/null | grep -qx "$(aval ANDROID_AVD)" && ok "Emulator '$(aval ANDROID_AVD)' exists" || warn "Emulator '$(aval ANDROID_AVD)' missing (smoke tests won't run)"; }
+  FP="$(aval FIREBASE_PROJECT)"
+  if have firebase; then
+    if firebase projects:list --json 2>/dev/null | grep -q "\"projectId\": *\"$FP\""; then
+      ok "Firebase signed in; project $FP found"
+      firebase appdistribution:groups:list --project "$FP" 2>/dev/null | grep -qw friends && ok "Tester group 'friends' exists" || warn "No 'friends' tester group yet (App Distribution > Get started, then re-run setup.sh)"
+    else
+      bad "Firebase not signed in, or project $FP not found (run: firebase login)"
+    fi
+  fi
+  [ -x "$T/tools/android.sh" ] && ok "android.sh in place" || bad "~/Apps/_templates/tools/android.sh missing"
+fi
+
 printf "\n\033[1mResult:\033[0m %d passed, %d warnings, %d failed\n" "$PASS" "$WARN" "$FAIL"
 [ "$FAIL" -eq 0 ] && echo "Ready for your first app." || echo "Fix the ✘ items, then run this again."

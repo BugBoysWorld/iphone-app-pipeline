@@ -1,6 +1,6 @@
 # iPhone App Pipeline
 
-Build iPhone apps by talking to Claude from your phone, wherever you are. Claude Code runs on a Mac at home, builds and signs each app with Xcode, uploads it to TestFlight, and keeps the code in a private GitHub repo. You install each new build from TestFlight and tell Claude what to change.
+Build iPhone apps (and, when you want them, matching Android versions) by talking to Claude from your phone, wherever you are. Claude Code runs on a Mac at home, builds and signs each app with Xcode, uploads it to TestFlight, and keeps the code in a private GitHub repo. You install each new build from TestFlight and tell Claude what to change.
 
 ```mermaid
 flowchart LR
@@ -109,7 +109,8 @@ Add `--dry-run` to see what it would do without changing anything.
 | 7. Files | Writes `~/.appstoreconnect/` (private), `~/Apps/CLAUDE.md` with your values filled in, templates, tools and the grill-me skill. **Tests the API key live** |
 | 8. Always on | Installs a login agent that keeps `claude remote-control` running in tmux and restarts it within 5 minutes if it stops. Offers to turn off sleep |
 | 9. Draw Things | Checks for it, and for its API |
-| 10. Verify | Runs `check-setup.sh` and lists what's left to do by hand |
+| 10. Android (optional) | Java, Android SDK, emulator, Firebase sign-in and project, tester group, signing key |
+| 11. Verify | Runs `check-setup.sh` and lists what's left to do by hand |
 
 It's safe to run again. Files that haven't changed are skipped. If you've edited a file, it shows the difference and asks before replacing it, and it keeps a `.bak` copy of yours if you say yes.
 
@@ -183,6 +184,7 @@ Then:
 | `New version 1.1` | Raises the version number (the build number counts up on its own) |
 | `Wrap up` | Updates the app's `CLAUDE.md` with status and next steps, commits and pushes |
 | `Pull and ship` | Pulls changes made elsewhere (such as from a cloud session), builds and ships |
+| `Add Android` / `Ship Android` / `Ship both` | See "Android versions" below |
 
 Claude never uploads to TestFlight unless you say "Ship it" or "Pull and ship."
 
@@ -195,6 +197,47 @@ TestFlight processing takes about 10–30 minutes after an upload. TestFlight em
 When Draw Things is running with its API Server turned on, Claude makes four icon options for each new app. It saves them in the app's `design/icons/` folder and pushes them, so you can look at them in the GitHub app and pick one. Icons are 1024×1024 with no transparency, square corners (iOS rounds them) and no text (image models garble lettering).
 
 If Draw Things is closed, Claude's image script opens it in the background. If an app might ever go on the App Store, use a model that allows commercial use: **FLUX.1 schnell** does, **FLUX.1 dev** does not.
+
+---
+
+## Android versions (optional)
+
+Any app can get a native Android version, when you start it or months later. Claude ports the iPhone app to Kotlin and Jetpack Compose in an `android/` folder of the same repo, then sends builds to your Android testers through **Firebase App Distribution**. The iPhone app and its pipeline don't change.
+
+### What you need
+
+- [ ] A **Google account** for Firebase (free).
+- [ ] **Android testers'** Google account emails. They don't need any developer account.
+- [ ] About **10 GB** of disk for the Android SDK and emulator.
+
+Run `./setup.sh` and answer **yes** to "Set up Android builds too?" It installs Java 21, Gradle, the Android command-line tools, an emulator and the Firebase CLI. It signs you in to Firebase, creates (or uses) one Firebase project for all your apps, creates a tester group called "friends" with the emails you give it, and makes a signing key in `~/.androidkeys`.
+
+Then, once: [Firebase console](https://console.firebase.google.com) → your project → **App Distribution** → **Get started**.
+
+**Back up `~/.androidkeys`** (the `release.jks` file and `env`), for example in a password manager. Every Android build is signed with that key. If it's lost, testers have to uninstall the app before they can install the next build.
+
+### What to say
+
+| You say | Claude does |
+|---|---|
+| `Add Android` | Ports the app in hand to Android, builds and tests until green, launches it on the emulator and checks a screenshot, then registers it with Firebase |
+| `Ship Android` | Builds a signed release with the same version number as the iPhone app, sends it to the "friends" testers, tags `android-build-N` |
+| `Ship both` | Ships to TestFlight, then to Android testers |
+
+When you start a new app, grill-me's last question is "Android version too?" Answering no is fine: you can say "Add Android" any time later.
+
+There's no manual step per app: the Firebase command-line tool creates each Android app record itself.
+
+### What your testers do
+
+1. They get an email from Firebase App Distribution for each new build.
+2. They open it on their Android phone and tap to download and install. The first time, Android asks them to allow installs from that source.
+3. Each later build arrives as a new email with an install link.
+
+### Things to know
+
+- **Google Play isn't involved.** Firebase testing needs no Play account. If an app ever goes on the Play Store, that's a separate step: a $25 Play account, and new personal accounts must run a closed test with at least 12 testers for 14 days before going public.
+- **Android developer verification.** Google is starting to require that apps installed outside the Play Store come from verified developers, beginning in a few countries in 2026, with a global rollout planned from 2027. When it reaches the US, you'll verify once in Google's Android Developer Console and register each app. Installing over a cable with `adb` keeps working either way.
 
 ---
 
@@ -225,6 +268,10 @@ You don't need to do anything special: the Claude app on your phone talks to the
 | `tmux attach` says "no sessions" | Claude was stopped (Ctrl-C while attached, or it crashed) | `launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc`, or wait up to 5 minutes for the login agent. Leave an attached session with Ctrl-B, then D |
 | tmux session `apps` won't start | `claude` or `tmux` not on PATH for the login agent | Check `~/Library/Logs/claude-rc.log` and `/tmp/claude-rc.err`; run `./setup.sh` again |
 | Phone asks you to approve every command | Command missing from the allow list | Add it to `~/Apps/.claude/settings.json` |
+| `android.sh ship` says App Distribution isn't set up | One-time Firebase step not done | Firebase console → your project → App Distribution → **Get started**, then "Ship Android" again |
+| Android testers didn't get an email | They're not in the "friends" group | Run `./setup.sh` again and add their emails, or add them in Firebase console → App Distribution → Testers & Groups |
+| Testers must uninstall to update | The build was signed with a different key | Restore `~/.androidkeys` from your backup. Keep that folder backed up |
+| `JAVA_HOME` or `ANDROID_HOME` not set | Terminal opened before setup added them | Open a new Terminal window, or restart the session: `tmux kill-session -t apps` |
 | Draw Things "can't reach" | App closed, or API Server off | Open Draw Things → Settings → turn on **API Server** (port 7860) |
 | `claude plugin install …` says "not found" | Not needed | `setup.sh` copies grill-me straight from [mattpocock/skills](https://github.com/mattpocock/skills) |
 
@@ -249,7 +296,9 @@ templates/
   settings.json          commands Claude can run without asking
   launchagent.plist      keeps the session running
   fastlane/              Appfile, Fastfile (beta, register_bundle, testflight_setup lanes), .env
+  android/               signing and version snippet for each Android app
 tools/
+  android.sh             Android: register, test, smoke (emulator), ship (Firebase)
   check-setup.sh         read-only checker
   gen-image.py           Draw Things image generator
   start-claude-rc.sh     starts the tmux + Remote Control session
@@ -264,6 +313,7 @@ tools/
 ~/Apps/_templates/                   per-app template, fastlane files, tools
 ~/Apps/<AppName>/                    one folder per app, each its own private repo
 ~/.appstoreconnect/                  API key + env (private; never in a repo)
+~/.androidkeys/                      Android signing key + env (private; back it up)
 ~/.claude/skills/grill-me/           the interview skill
 ~/Library/LaunchAgents/local.iphone-app-pipeline.claude-rc.plist
 ~/.config/iphone-app-pipeline/config remembered setup answers (no secrets)

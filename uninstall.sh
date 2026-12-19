@@ -42,5 +42,9 @@ if yesno "Delete your App Store Connect API key and env (~/.appstoreconnect)? Re
   rm -rf "$HOME/.appstoreconnect" && ok "Removed ~/.appstoreconnect"
 fi
 
+if yesno "Delete the Android signing key and env (~/.androidkeys)? Only if you have a backup or will never update those apps again."; then
+  rm -rf "$HOME/.androidkeys" && ok "Removed ~/.androidkeys"
+fi
+
 printf "\nLeft in place: your apps in ~/Apps, their GitHub repos, Xcode, Homebrew and its tools,\n"
-printf "Claude Code, and your power settings (change those in System Settings > Energy).\n\n"
+printf "Claude Code, the Android SDK, your Firebase project, and your power settings (change those in System Settings > Energy).\n\n"

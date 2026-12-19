@@ -30,7 +30,7 @@ done
 
 # ---------- output helpers ----------
 B=$'\033[1m'; G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; D=$'\033[2m'; N=$'\033[0m'
-STEP_NO=0; STEP_TOTAL=10
+STEP_NO=0; STEP_TOTAL=11
 step() { STEP_NO=$((STEP_NO+1)); printf "\n${B}[%d/%d] %s${N}\n" "$STEP_NO" "$STEP_TOTAL" "$1"; }
 ok()   { printf "  ${G}✔${N} %s\n" "$1"; }
 info() { printf "  %s\n" "$1"; }
@@ -142,6 +142,7 @@ ok "macOS $(sw_vers -productVersion)"
 if [ "$(uname -m)" = "arm64" ]; then ok "Apple Silicon"; else warn "Intel Mac: this should work, but it's only been tested on Apple Silicon."; fi
 for f in templates/CLAUDE.md templates/app-CLAUDE.md templates/settings.json templates/launchagent.plist \
          templates/fastlane/Appfile templates/fastlane/Fastfile templates/fastlane/.env \
+         templates/android/app-build-snippet.gradle.kts tools/android.sh \
          tools/check-setup.sh tools/gen-image.py tools/start-claude-rc.sh tools/verify-asc-key.rb; do
   [ -f "$REPO_DIR/$f" ] || die "Missing $f. Run setup.sh from inside the cloned repo."
 done
@@ -261,6 +262,7 @@ ok "git commits as $(git config --global user.name 2>/dev/null) <$(git config --
 step "Your details"
 # Defaults: last run's answers, then the existing env file, then sensible guesses. Nothing secret is saved here.
 NAME=""; PREFIX=""; TEAM_ID=""; GH_OWNER=""; ASC_KEY_ID=""; ASC_ISSUER_ID=""; TESTER_EMAIL=""
+FIREBASE_PROJECT=""; ANDROID_TESTERS=""
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
 envval() { grep -E "^$1=" "$ASC/env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"'; }
@@ -312,20 +314,24 @@ case "$(basename "$P8")" in
      yesno "Use it anyway?" n || die "Stopped. Download the key that matches Key ID $ASC_KEY_ID, then run ./setup.sh again." ;;
 esac
 
-if [ "$DRY" -eq 0 ]; then
+q() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+save_conf() {
+  [ "$DRY" -eq 1 ] && return 0
   mkdir -p "$CONF_DIR"
   cat > "$CONF" <<EOF
 # Last answers to iphone-app-pipeline setup.sh (no secrets)
-NAME='$(printf '%s' "$NAME" | sed "s/'/'\\\\''/g")'
+NAME='$(q "$NAME")'
 PREFIX='$PREFIX'
 TEAM_ID='$TEAM_ID'
 GH_OWNER='$GH_OWNER'
 ASC_KEY_ID='$ASC_KEY_ID'
 ASC_ISSUER_ID='$ASC_ISSUER_ID'
 TESTER_EMAIL='$TESTER_EMAIL'
+FIREBASE_PROJECT='$FIREBASE_PROJECT'
+ANDROID_TESTERS='$(q "$ANDROID_TESTERS")'
 EOF
-  ok "Saved your answers as defaults for next time (${CONF/#$HOME/~})"
-fi
+}
+save_conf && [ "$DRY" -eq 0 ] && ok "Saved your answers as defaults for next time (${CONF/#$HOME/~})"
 
 # =====================================================================
 step "Writing files"
@@ -346,14 +352,15 @@ else
 fi
 
 # Rules, templates and tools
-[ "$DRY" -eq 0 ] && mkdir -p "$APPS/.claude" "$T/fastlane" "$T/tools"
+[ "$DRY" -eq 0 ] && mkdir -p "$APPS/.claude" "$T/fastlane" "$T/tools" "$T/android"
 install_rendered "$REPO_DIR/templates/CLAUDE.md"          "$APPS/CLAUDE.md"
 install_file     "$REPO_DIR/templates/settings.json"      "$APPS/.claude/settings.json"
 install_rendered "$REPO_DIR/templates/app-CLAUDE.md"      "$T/app-CLAUDE-template.md"
 install_rendered "$REPO_DIR/templates/fastlane/Appfile"   "$T/fastlane/Appfile"
 install_file     "$REPO_DIR/templates/fastlane/Fastfile"  "$T/fastlane/Fastfile"
 install_file     "$REPO_DIR/templates/fastlane/.env"      "$T/fastlane/.env"
-for t in check-setup.sh gen-image.py start-claude-rc.sh verify-asc-key.rb; do
+install_rendered "$REPO_DIR/templates/android/app-build-snippet.gradle.kts" "$T/android/app-build-snippet.gradle.kts"
+for t in android.sh check-setup.sh gen-image.py start-claude-rc.sh verify-asc-key.rb; do
   install_file "$REPO_DIR/tools/$t" "$T/tools/$t" 755
 done
 
@@ -452,6 +459,137 @@ else
   info "Without Draw Things, Claude gives each app a plain placeholder icon."
   if [ "$DRY" -eq 0 ] && yesno "Open the Draw Things download page?" n; then open "https://drawthings.ai"; fi
   todo "Optional: install Draw Things, load a model, and turn on Settings > API Server"
+fi
+
+# =====================================================================
+step "Android (optional)"
+AK="$HOME/.androidkeys"
+ANDROID_DEFAULT=n; [ -f "$AK/env" ] && ANDROID_DEFAULT=y
+if ! yesno "Set up Android builds too? (Kotlin apps sent to testers through Firebase)" "$ANDROID_DEFAULT"; then
+  info "Skipped. Run ./setup.sh again any time to add Android."
+else
+  # Tools
+  AMISS=()
+  for p in openjdk@21 gradle firebase-cli; do brew list --formula "$p" >/dev/null 2>&1 || AMISS+=("$p"); done
+  if [ ${#AMISS[@]} -gt 0 ]; then
+    info "Installing: ${AMISS[*]}"
+    run brew install "${AMISS[@]}" || die "brew install failed. Fix the error above, then run ./setup.sh again."
+  else
+    ok "Java 21, Gradle and the Firebase CLI installed"
+  fi
+  if brew list --cask android-commandlinetools >/dev/null 2>&1; then
+    ok "Android command-line tools installed"
+  else
+    run brew install --cask android-commandlinetools || die "Couldn't install the Android command-line tools."
+  fi
+  HB="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
+  JH="$HB/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+  AH="$HB/share/android-commandlinetools"
+  add_line "$HOME/.zprofile" "export JAVA_HOME=\"$JH\""
+  add_line "$HOME/.zprofile" "export ANDROID_HOME=\"$AH\""
+  add_line "$HOME/.zprofile" 'export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"'
+  export JAVA_HOME="$JH" ANDROID_HOME="$AH" PATH="$JH/bin:$AH/platform-tools:$AH/emulator:$PATH"
+
+  # SDK packages and an emulator (newest stable Android version available)
+  if [ "$DRY" -eq 1 ]; then
+    printf "  ${D}[dry-run] would install the newest Android platform, build tools, emulator and a phone image${N}\n"
+  else
+    LIST="$(sdkmanager --list 2>/dev/null)"
+    API="$(printf '%s\n' "$LIST" | grep -oE 'platforms;android-[0-9]+ ' | grep -oE '[0-9]+' | sort -n | uniq | tail -1)"
+    BT="$(printf '%s\n' "$LIST" | grep -oE 'build-tools;[0-9]+\.[0-9]+\.[0-9]+ ' | tr -d ' ' | sort -t';' -k2 -V | tail -1)"
+    ARCH=arm64-v8a; [ "$(uname -m)" = "arm64" ] || ARCH=x86_64
+    IMG=""
+    for a in "$API" $((API-1)); do
+      c="system-images;android-$a;google_apis;$ARCH"
+      printf '%s\n' "$LIST" | grep -qF "$c" && { IMG="$c"; break; }
+    done
+    [ -n "$API" ] && [ -n "$BT" ] && [ -n "$IMG" ] || die "Couldn't read the Android SDK package list. Check your internet connection and run ./setup.sh again."
+    yes | sdkmanager --licenses >/dev/null 2>&1
+    info "Installing Android $API SDK, $BT, the emulator and a phone image (a few GB the first time)..."
+    sdkmanager "platform-tools" "emulator" "platforms;android-$API" "$BT" "$IMG" >/dev/null || die "sdkmanager failed."
+    ok "Android SDK $API installed"
+    if avdmanager list avd -c 2>/dev/null | grep -qx pipeline_phone; then
+      ok "Emulator 'pipeline_phone' exists"
+    else
+      DEV="$(avdmanager list device -c 2>/dev/null | grep -E '^pixel_[0-9]+$' | sort -t_ -k2 -n | tail -1)"
+      if echo no | avdmanager create avd -n pipeline_phone -k "$IMG" ${DEV:+-d "$DEV"} >/dev/null 2>&1; then
+        ok "Created emulator 'pipeline_phone'${DEV:+ ($DEV)}"
+      else
+        warn "Couldn't create the emulator; Claude can still build and ship, but not run smoke tests."
+      fi
+    fi
+  fi
+
+  # Firebase sign-in and project
+  if [ "$DRY" -eq 0 ] && ! firebase projects:list >/dev/null 2>&1; then
+    info "Sign in to Firebase with your Google account (a browser window opens)."
+    firebase login || die "Firebase sign-in didn't finish. Run ./setup.sh again."
+  fi
+  [ -z "$FIREBASE_PROJECT" ] && [ -f "$AK/env" ] && FIREBASE_PROJECT="$(grep -E '^FIREBASE_PROJECT=' "$AK/env" | cut -d= -f2-)"
+  [ -z "$FIREBASE_PROJECT" ] && FIREBASE_PROJECT="$(printf '%s' "${PREFIX##*.}" | tr -c 'a-z0-9\n' '-')-apps"
+  info "One Firebase project holds all your Android apps. Project IDs are global, lowercase, 6-30 characters."
+  ask FIREBASE_PROJECT "Firebase project ID" "$FIREBASE_PROJECT" "^[a-z][a-z0-9-]{4,28}[a-z0-9]$" "Use 6-30 lowercase letters, digits and hyphens."
+  if [ "$DRY" -eq 0 ]; then
+    if firebase projects:list --json 2>/dev/null | grep -q "\"projectId\": *\"$FIREBASE_PROJECT\""; then
+      ok "Firebase project $FIREBASE_PROJECT found"
+    elif yesno "Create Firebase project $FIREBASE_PROJECT now?" y; then
+      firebase projects:create "$FIREBASE_PROJECT" --display-name "Personal apps" >/dev/null \
+        && ok "Created Firebase project $FIREBASE_PROJECT" \
+        || die "Couldn't create it (the ID may be taken). Create a project at console.firebase.google.com, then run ./setup.sh again with its ID."
+    else
+      die "A Firebase project is needed for Android. Run ./setup.sh again when you have one."
+    fi
+    todo "Firebase console > your project > App Distribution > Get started (once), so uploads are accepted"
+  fi
+
+  # Testers
+  info "Android testers get an email for each build. Enter their Google account emails, separated by commas."
+  printf "  Tester emails ${D}[%s]${N}: " "${ANDROID_TESTERS:-none}"
+  IFS= read -r ans; ans="$(printf '%s' "$ans" | tr -d ' ')"
+  [ -n "$ans" ] && ANDROID_TESTERS="$ans"
+  if [ "$DRY" -eq 0 ]; then
+    if ! firebase appdistribution:groups:list --project "$FIREBASE_PROJECT" 2>/dev/null | grep -qw friends; then
+      firebase appdistribution:groups:create "Friends" friends --project "$FIREBASE_PROJECT" >/dev/null 2>&1 \
+        && ok "Created tester group 'friends'" \
+        || warn "Couldn't create the tester group yet (do App Distribution > Get started first, then run ./setup.sh again)"
+    else
+      ok "Tester group 'friends' exists"
+    fi
+    if [ -n "$ANDROID_TESTERS" ]; then
+      # shellcheck disable=SC2086
+      firebase appdistribution:testers:add $(printf '%s' "$ANDROID_TESTERS" | tr ',' ' ') --group-alias friends --project "$FIREBASE_PROJECT" >/dev/null 2>&1 \
+        && ok "Testers in 'friends': $ANDROID_TESTERS" \
+        || warn "Couldn't add testers yet; run ./setup.sh again after App Distribution > Get started"
+    else
+      todo "Add Android testers: run ./setup.sh again, or Firebase console > App Distribution > Testers & Groups"
+    fi
+  fi
+
+  # Signing key (one key signs every app; it must never be lost)
+  if [ "$DRY" -eq 1 ]; then
+    printf "  ${D}[dry-run] would create ~/.androidkeys with a signing key and env${N}\n"
+  else
+    mkdir -p "$AK" && chmod 700 "$AK"
+    if [ -f "$AK/release.jks" ] && [ -f "$AK/env" ]; then
+      ok "Signing key exists (~/.androidkeys/release.jks)"
+      PASS="$(grep -E '^ANDROID_STORE_PASSWORD=' "$AK/env" | cut -d= -f2-)"
+    else
+      PASS="$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | cut -c1-32)"
+      "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$AK/release.jks" -alias release -keyalg RSA -keysize 4096 \
+        -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=$NAME, O=$GH_OWNER" >/dev/null 2>&1 \
+        || die "Couldn't create the signing key."
+      chmod 600 "$AK/release.jks"
+      ok "Created the Android signing key"
+      todo "Back up ~/.androidkeys (release.jks and env) somewhere safe, such as a password manager. Without it, testers must uninstall to get updates."
+    fi
+    TMP_AENV="$(mktemp)"
+    printf 'FIREBASE_PROJECT=%s\nFIREBASE_GROUP=friends\nANDROID_KEYSTORE=%s\nANDROID_KEY_ALIAS=release\nANDROID_STORE_PASSWORD=%s\nANDROID_KEY_PASSWORD=%s\nANDROID_AVD=pipeline_phone\n' \
+      "$FIREBASE_PROJECT" "$AK/release.jks" "$PASS" "$PASS" > "$TMP_AENV"
+    install_file "$TMP_AENV" "$AK/env" 600
+    rm -f "$TMP_AENV"
+  fi
+  save_conf
+  todo "Android developer verification: when Google requires it in the US (planned for 2027), verify once at the Android Developer Console and register each app"
 fi
 
 # =====================================================================

@@ -8,7 +8,14 @@
       "Bash(git:*)",
       "Bash(gh repo create:*)",
       "Bash(python3 ~/Apps/_templates/tools/gen-image.py:*)",
-      "Bash(sips:*)"
+      "Bash(sips:*)",
+      "Bash(gradle wrapper:*)",
+      "Bash(./gradlew:*)",
+      "Bash(~/Apps/_templates/tools/android.sh:*)",
+      "Bash(adb:*)",
+      "Bash(emulator:*)",
+      "Bash(firebase apps:list:*)",
+      "Bash(firebase appdistribution:distribute:*)"
     ]
   }
 }

@@ -14,6 +14,8 @@ Per-app rules and status. The standing rules in `~/Apps/CLAUDE.md` also apply; w
 
 - **Version / last build shipped:** 1.0 (build 0)
 - **App Store Connect record created:** no
+- **Android:** no (say "Add Android" to start one)
+- **Android last build shipped:** none
 - **Current state:** <what works, what's half-done>
 - **Last session:** <date — one line>
 

@@ -1,6 +1,6 @@
 # Standing rules for {{NAME}}'s iPhone apps
 
-**Every app in `~/Apps` is a native iPhone app written in Swift and SwiftUI, built with Xcode and shipped to TestFlight. Never build a web app, React app or PWA here, even if {{NAME}}'s other projects use React, unless {{NAME}} says the words "web app."** If you're not running on {{NAME}}'s Mac (no `xcodebuild` available), stop and say so instead of building something else.
+**Every app in `~/Apps` is a native iPhone app written in Swift and SwiftUI, built with Xcode and shipped to TestFlight. Some also get a native Android port in `android/` when {{NAME}} asks (see "Android"). Never build a web app, React app or PWA here, even if {{NAME}}'s other projects use React, unless {{NAME}} says the words "web app."** If you're not running on {{NAME}}'s Mac (no `xcodebuild` available), stop and say so instead of building something else.
 
 This file lives at `~/Apps/CLAUDE.md` on {{NAME}}'s home Mac. It applies to every app in `~/Apps`. Each app also has its own `CLAUDE.md` (from `~/Apps/_templates/app-CLAUDE-template.md`) with that app's status and decisions. When the two conflict, the app's file wins.
 
@@ -15,7 +15,7 @@ This file lives at `~/Apps/CLAUDE.md` on {{NAME}}'s home Mac. It applies to ever
 
 | {{NAME}} says | You do |
 | --- | --- |
-| "New app: <name> — <idea>" | Run the `grill-me` skill on the idea: one question at a time, each with your recommended answer, until every branch is settled. Make sure the grilling covers audience, screens, data, offline or server, anything Apple-restricted (HealthKit, location, notifications) and the look (main color, style words). Then write `~/Apps/<Name>/SPEC.md` from the answers and stop. If the skill isn't installed, tell {{NAME}} and grill them the same way without it. |
+| "New app: <name> — <idea>" | Run the `grill-me` skill on the idea: one question at a time, each with your recommended answer, until every branch is settled. Make sure the grilling covers audience, screens, data, offline or server, anything Apple-restricted (HealthKit, location, notifications) and the look (main color, style words). End with one more question: "Android version too?" (recommend no for a first version unless {{NAME}} says otherwise). Then write `~/Apps/<Name>/SPEC.md` from the answers and stop. If the skill isn't installed, tell {{NAME}} and grill them the same way without it. |
 | "Grill me on <topic>" | Run `grill-me` on that topic (a new feature, a change to an existing app), then update `SPEC.md` with what was decided. |
 | "Spec approved" | Scaffold the app (see "New app setup"), build until green, then report. |
 | "Record created" | {{NAME}} has created the App Store Connect record. Ask whether to set up TestFlight now ("Set up TestFlight"), unless they already did it by hand. |
@@ -24,8 +24,11 @@ This file lives at `~/Apps/CLAUDE.md` on {{NAME}}'s home Mac. It applies to ever
 | "New version X.Y" | Set `MARKETING_VERSION` to X.Y in `project.yml`, commit, and report. The build number keeps counting up on its own. |
 | "Pull and ship" | `git pull` (work may have come from a cloud session), build until green, then ship. |
 | "Wrap up" | Update the app's `CLAUDE.md` (status, next steps, known issues), commit, push, and give a 3-line summary. |
+| "Add Android" | Add an Android version to the app in hand, now or months later (see "Android"). Build until green, run the smoke test, register with Firebase, then report. |
+| "Ship Android" | Run `~/Apps/_templates/tools/android.sh ship "<one-line notes>"` from the app folder. Report version and build number in 2 lines. |
+| "Ship both" | Do "Ship it", then "Ship Android", in that order. Report both in 3 lines. |
 
-Never upload to TestFlight unless {{NAME}} has said "Ship it" or "Pull and ship" in this session for this app.
+Never upload to TestFlight unless {{NAME}} has said "Ship it", "Ship both" or "Pull and ship" in this session for this app. Never send an Android build to testers unless they said "Ship Android" or "Ship both".
 
 ## Tech defaults
 
@@ -112,6 +115,34 @@ Other images (onboarding art, empty states, backgrounds):
 - Sizes must be multiples of 64. Use 1024×1536 for full-screen portrait art.
 - Prefer SF Symbols over generated images for small UI icons and buttons.
 
+## Android (only when asked)
+
+The iPhone app is the original; the Android app is a native port of it in `android/` inside the same repo. Never change the iPhone code while porting, and never convert either app to a cross-platform framework.
+
+Tech defaults:
+
+- Kotlin with Jetpack Compose and Material 3. Room for local storage (the SwiftData equivalent) unless the spec says otherwise. No third-party libraries beyond AndroidX/Jetpack without asking {{NAME}}.
+- `minSdk` 29, `targetSdk` and `compileSdk` the newest platform installed (`ls $ANDROID_HOME/platforms`). Phone, portrait first. Support dark theme and font scaling.
+- Use current stable versions of the Android Gradle Plugin, Kotlin and the Compose BOM; check the official release pages if unsure rather than guessing. Use a version catalog (`gradle/libs.versions.toml`).
+- Match the iPhone app's screens, wording, behavior and colors. Where the platforms differ (navigation, back button, share sheets), follow Android conventions.
+
+"Add Android" steps:
+
+1. Read `SPEC.md` and the Swift code. List the screens and features to port in the app's `CLAUDE.md`.
+2. Create the Gradle project in `android/` (module `app`), then `(cd android && gradle wrapper)` and commit the wrapper.
+3. `applicationId` = the iPhone bundle ID with any hyphens changed to underscores. Merge in `~/Apps/_templates/android/app-build-snippet.gradle.kts` (version numbers and release signing from environment variables). Never put passwords or key paths in the repo.
+4. Icon: build an adaptive icon from the chosen iPhone icon (`design/icons/` or `Assets.xcassets`): background = the app's main color, foreground = the icon scaled into the center safe zone (about 66%). Also generate legacy `mipmap-*` PNGs with `sips`.
+5. Add `android/.gitignore` covering `.gradle/`, `build/`, `local.properties`, `*.jks`, `*.keystore`, `.idea/`, `captures/`.
+6. Green check: `~/Apps/_templates/tools/android.sh test` until it passes (same 3-attempt rule as iPhone builds), then `android.sh smoke`. Look at `design/android-screenshot.png` to confirm the first screen looks right.
+7. `android.sh register` (once per app; creates the Firebase app and writes `android/firebase-app-id`). Commit and push.
+8. Report in 3 lines, and tell {{NAME}} that "Ship Android" sends it to the testers group.
+
+Shipping Android:
+
+- `android.sh ship` refuses to run with uncommitted changes, uses the iPhone app's `MARKETING_VERSION` as the version name, counts the build number up from the last `android-build-N` tag, uploads to the Firebase "friends" group, and tags and pushes `android-build-N`.
+- If the upload fails because App Distribution isn't set up, tell {{NAME}}: Firebase console → the project → App Distribution → Get started. Then stop.
+- Testers install from the email link. First time only, Android asks them to allow installs from that source.
+
 ## Git rules
 
 - Work on `main` for solo apps. Commit after each working change with a short, plain message.
@@ -120,7 +151,7 @@ Other images (onboarding art, empty states, backgrounds):
 
 ## Safety
 
-- Never print, copy, move or commit anything in `~/.appstoreconnect/`. Use it only through the environment variables fastlane loads.
+- Never print, copy, move or commit anything in `~/.appstoreconnect/` or `~/.androidkeys/`. Use them only through the environment variables fastlane and `android.sh` load.
 - Never commit secrets, tokens or API keys. If a feature needs one, ask {{NAME}} where it should live.
 - Work only inside `~/Apps/<Name>/` for the app in hand. Never modify or delete another app's folder.
 - Ask before anything that's hard to undo: deleting files outside the build folders, deleting a repo, changing the App Store Connect record (except "Set up TestFlight", which is the go-ahead), or removing a TestFlight build.
