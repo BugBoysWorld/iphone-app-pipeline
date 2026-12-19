@@ -212,7 +212,11 @@ Any app can get a native Android version, when you start it or months later. Cla
 
 Run `./setup.sh` and answer **yes** to "Set up Android builds too?" It installs Java 21, Gradle, the Android command-line tools, an emulator and the Firebase CLI. It signs you in to Firebase, creates (or uses) one Firebase project for all your apps, creates a tester group called "friends" with the emails you give it, and makes a signing key in `~/.androidkeys`.
 
-Then, once: [Firebase console](https://console.firebase.google.com) → your project → **App Distribution** → **Get started**.
+Then, once, after your **first** "Add Android" (App Distribution shows "Add an app to get started" until an Android app is registered):
+
+1. [Firebase console](https://console.firebase.google.com) → your project → **App Distribution** → **Get started**.
+2. Run `./setup.sh` again so it can create the "friends" tester group and add your testers.
+3. Say **"Ship Android."**
 
 **Back up `~/.androidkeys`** (the `release.jks` file and `env`), for example in a password manager. Every Android build is signed with that key. If it's lost, testers have to uninstall the app before they can install the next build.
 

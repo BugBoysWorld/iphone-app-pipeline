@@ -135,7 +135,7 @@ Tech defaults:
 5. Add `android/.gitignore` covering `.gradle/`, `build/`, `local.properties`, `*.jks`, `*.keystore`, `.idea/`, `captures/`.
 6. Green check: `~/Apps/_templates/tools/android.sh test` until it passes (same 3-attempt rule as iPhone builds), then `android.sh smoke`. Look at `design/android-screenshot.png` to confirm the first screen looks right.
 7. `android.sh register` (once per app; creates the Firebase app and writes `android/firebase-app-id`). Commit and push.
-8. Report in 3 lines, and tell {{NAME}} that "Ship Android" sends it to the testers group.
+8. Report in 3 lines. If this is the first Android app in the Firebase project, tell {{NAME}}: Firebase console → the project → App Distribution → Get started, then run `./setup.sh` again (creates the tester group), then say "Ship Android". Otherwise just say that "Ship Android" sends it to the testers group.
 
 Shipping Android:
 

@@ -539,7 +539,7 @@ else
     else
       die "A Firebase project is needed for Android. Run ./setup.sh again when you have one."
     fi
-    todo "Firebase console > your project > App Distribution > Get started (once), so uploads are accepted"
+    todo "After your first \"Add Android\": Firebase console > your project > App Distribution > Get started, then run ./setup.sh again to create the tester group"
   fi
 
   # Testers
@@ -551,7 +551,7 @@ else
     if ! firebase appdistribution:groups:list --project "$FIREBASE_PROJECT" 2>/dev/null | grep -qw friends; then
       firebase appdistribution:groups:create "Friends" friends --project "$FIREBASE_PROJECT" >/dev/null 2>&1 \
         && ok "Created tester group 'friends'" \
-        || warn "Couldn't create the tester group yet (do App Distribution > Get started first, then run ./setup.sh again)"
+        || warn "Tester group not created yet: that works after your first \"Add Android\" and App Distribution > Get started. Run ./setup.sh again then."
     else
       ok "Tester group 'friends' exists"
     fi
@@ -559,7 +559,7 @@ else
       # shellcheck disable=SC2086
       firebase appdistribution:testers:add $(printf '%s' "$ANDROID_TESTERS" | tr ',' ' ') --group-alias friends --project "$FIREBASE_PROJECT" >/dev/null 2>&1 \
         && ok "Testers in 'friends': $ANDROID_TESTERS" \
-        || warn "Couldn't add testers yet; run ./setup.sh again after App Distribution > Get started"
+        || warn "Testers not added yet: run ./setup.sh again after your first \"Add Android\" and App Distribution > Get started"
     else
       todo "Add Android testers: run ./setup.sh again, or Firebase console > App Distribution > Testers & Groups"
     fi
