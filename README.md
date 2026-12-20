@@ -108,7 +108,7 @@ Add `--dry-run` to see what it would do without changing anything.
 | 6. Your details | Asks for your name, Team ID, bundle prefix, GitHub account, TestFlight email, Key ID and Issuer ID. Finds the `.p8` file and checks that its name matches the Key ID. Remembers your answers (nothing secret) for next time |
 | 7. Files | Writes `~/.appstoreconnect/` (private), `~/Apps/CLAUDE.md` with your values filled in, templates, tools and the grill-me skill. **Tests the API key live** |
 | 8. Always on | Installs a login agent that keeps `claude remote-control` running in tmux and restarts it within 5 minutes if it stops. Offers to turn off sleep |
-| 9. Draw Things | Checks for it, and for its API |
+| 9. Draw Things | Checks for it; registers its MCP server with Claude Code (or notes HTTP mode) |
 | 10. Android (optional) | Java, Android SDK, emulator, Firebase sign-in and project, tester group, signing key |
 | 11. Verify | Runs `check-setup.sh` and lists what's left to do by hand |
 
@@ -194,9 +194,14 @@ TestFlight processing takes about 10–30 minutes after an upload. TestFlight em
 
 ## Icons and images (Draw Things)
 
-When Draw Things is running with its API Server turned on, Claude makes four icon options for each new app. It saves them in the app's `design/icons/` folder and pushes them, so you can look at them in the GitHub app and pick one. Icons are 1024×1024 with no transparency, square corners (iOS rounds them) and no text (image models garble lettering).
+Claude makes app icons and artwork with [Draw Things](https://drawthings.ai) on the Mac, for free. For each new app it makes four icon options in the app's `design/icons/` folder and pushes them, so you can look at them in the GitHub app and pick one. It can also adjust one ("same icon, but orange") without starting over. Icons come out 1024×1024 with no transparency, square corners (iOS rounds them) and no text (image models garble lettering).
 
-If Draw Things is closed, Claude's image script opens it in the background. If an app might ever go on the App Store, use a model that allows commercial use: **FLUX.1 schnell** does, **FLUX.1 dev** does not.
+**Set up Draw Things (once):** download and load a model, then **Settings → API Server**: turn it on and set **Protocol** to **MCP** (port 7861). Then run `./setup.sh` again. It registers Draw Things' built-in MCP server with Claude Code, so Claude can use its `generate_image`, `edit_image` and `list_models` tools directly. Restart the Claude session afterward (`tmux kill-session -t apps`; it comes back within 5 minutes).
+
+- **HTTP mode still works:** if Draw Things is set to HTTP (port 7860) instead, Claude falls back to `gen-image.py`. Only one protocol runs at a time.
+- **Shared Secret:** optional. The server only listens on this Mac (127.0.0.1). Turning on the secret stops other apps on the Mac from using it, but then Claude Code needs the secret too. That isn't wired up yet, so leave it off for now.
+- **Closed app:** the session's start script opens Draw Things in the background before Claude starts, so the MCP tools are there when the session begins.
+- **Model licenses:** if an app might ever go on the App Store, use a model whose license allows commercial use.
 
 ---
 
@@ -276,7 +281,7 @@ You don't need to do anything special: the Claude app on your phone talks to the
 | Android testers didn't get an email | They're not in the "friends" group | Run `./setup.sh` again and add their emails, or add them in Firebase console → App Distribution → Testers & Groups |
 | Testers must uninstall to update | The build was signed with a different key | Restore `~/.androidkeys` from your backup. Keep that folder backed up |
 | `JAVA_HOME` or `ANDROID_HOME` not set | Terminal opened before setup added them | Open a new Terminal window, or restart the session: `tmux kill-session -t apps` |
-| Draw Things "can't reach" | App closed, or API Server off | Open Draw Things → Settings → turn on **API Server** (port 7860) |
+| Draw Things "can't reach", or no `drawthings` tools | App closed, API Server off, or the session started before Draw Things | Open Draw Things → Settings → **API Server** on, Protocol **MCP**. Then restart the session: `tmux kill-session -t apps` |
 | `claude plugin install …` says "not found" | Not needed | `setup.sh` copies grill-me straight from [mattpocock/skills](https://github.com/mattpocock/skills) |
 
 Check everything at any time:
@@ -304,7 +309,8 @@ templates/
 tools/
   android.sh             Android: register, test, smoke (emulator), ship (Firebase)
   check-setup.sh         read-only checker
-  gen-image.py           Draw Things image generator
+  finish-image.sh        copies a Draw Things image into design/, makes icons App Store-ready
+  gen-image.py           Draw Things image generator (HTTP-mode fallback)
   start-claude-rc.sh     starts the tmux + Remote Control session
   verify-asc-key.rb      tests the API key with one read-only request
 ```

@@ -121,10 +121,19 @@ fi
 [ -f "$F/.env" ] && grep -q "APP_SCHEME=" "$F/.env" && ok ".env with APP_SCHEME in place" || bad "~/Apps/_templates/fastlane/.env missing or has no APP_SCHEME line"
 
 section "Draw Things (optional)"
-[ -x "$T/tools/gen-image.py" ] && ok "gen-image.py in place and executable" || bad "~/Apps/_templates/tools/gen-image.py missing or not executable"
+[ -x "$T/tools/finish-image.sh" ] && ok "finish-image.sh in place" || bad "~/Apps/_templates/tools/finish-image.sh missing (re-run setup.sh)"
+[ -x "$T/tools/gen-image.py" ] && ok "gen-image.py in place (HTTP fallback)" || warn "gen-image.py missing (only needed in HTTP mode)"
 if [ -d "/Applications/Draw Things.app" ]; then
   ok "Draw Things installed"
-  curl -s -m 3 -o /dev/null http://127.0.0.1:7860 && ok "Draw Things API answering on port 7860" || warn "Draw Things API not answering; open the app and turn on Settings > API Server"
+  MC="$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:7861/mcp 2>/dev/null)"
+  if [ -n "$MC" ] && [ "$MC" != "000" ]; then
+    ok "Draw Things MCP server answering on port 7861"
+    claude mcp get drawthings >/dev/null 2>&1 && ok "drawthings MCP server registered with Claude Code" || bad "drawthings MCP server not registered; run: claude mcp add --scope user --transport http drawthings http://127.0.0.1:7861/mcp"
+  elif curl -s -m 3 -o /dev/null http://127.0.0.1:7860; then
+    warn "Draw Things is in HTTP mode (port 7860); MCP is recommended: Settings > API Server > Protocol: MCP"
+  else
+    warn "Draw Things server not answering; open the app and turn on Settings > API Server (Protocol: MCP)"
+  fi
 else
   warn "Draw Things not installed (optional; Claude uses placeholder icons without it)"
 fi

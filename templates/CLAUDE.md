@@ -92,18 +92,21 @@ Checklist for every "Ship it":
 
 ## Icons and images (Draw Things)
 
-Draw Things runs on this Mac and generates images locally, for free, through its HTTP API. Use the helper script rather than calling the API by hand:
+Draw Things runs on this Mac and generates images locally, for free. It runs one of two servers, set in Draw Things → Settings → API Server → Protocol:
 
-`python3 ~/Apps/_templates/tools/gen-image.py "<prompt>" <out.png> [--icon] [--count 4] [--width W --height H]`
+- **MCP (preferred).** Use the `drawthings` MCP tools: `generate_image`, `edit_image`, `list_models` (and `generate_video` / `edit_video` only when {{NAME}} asks for video). Image jobs run in the background: wait for the task to finish. The result is saved as a PNG under Claude Code's tool-results folder and is also served at `http://127.0.0.1:7861/media/<N>`. Those are temporary: always copy the result into the app with
+  `~/Apps/_templates/tools/finish-image.sh <tool-results path or media URL> design/icons/<name>.png --icon` (drop `--icon` for other art; use `design/art/`).
+- **HTTP (fallback).** If no `drawthings` MCP tools are available, use `python3 ~/Apps/_templates/tools/gen-image.py "<prompt>" <out.png> [--icon] [--count 4] [--width W --height H]`.
 
-- If Draw Things isn't running, the script launches it in the background (`open -g -a "Draw Things"`) and waits up to 90 seconds for the API server. You can also do this yourself before a batch of images.
-- If it still doesn't answer after launching, the API Server setting has probably been turned off. Tell {{NAME}} to open Draw Things → Settings and turn on API Server. Don't click through the app yourself, and don't try other image tools.
-- Save every generated image under the app's `design/` folder (`design/icons/`, `design/art/`) and commit it, so {{NAME}} can review it in the GitHub app on their phone.
+If neither works, run `open -g -a "Draw Things"`, wait about 20 seconds and try again. If it still fails, tell {{NAME}} to check Draw Things → Settings → API Server (server online, protocol MCP). Don't click through the app yourself, and don't use any other image tool.
+
+- Save every image under the app's `design/` folder and commit it, so {{NAME}} can review it in the GitHub app. Record the seed and model of the chosen icon in the app's `CLAUDE.md`.
 - Only images {{NAME}} has picked go into `Assets.xcassets`.
+- To change an image Draw Things made ("same icon, but orange"), use `edit_image` with its `media_id` instead of starting over. If `edit_image` can't find the `media_id` (for example after Draw Things restarted), generate a new one with the same seed and an adjusted prompt.
 
 App icons:
 
-- Run with `--icon --count 4` to make four options as 1024×1024 PNGs with no transparency, then ask {{NAME}} which one to use (or what to change).
+- Make four options: four `generate_image` calls at 1024×1024 with different seeds (HTTP mode: `--icon --count 4`). Finish each with `finish-image.sh … --icon` as `design/icons/icon-1.png` … `icon-4.png`, then ask {{NAME}} which one to use (or what to change).
 - Prompt for one bold, simple subject on a solid or simple gradient background, flat or lightly shaded, centered with margin around it. Name the app's main color.
 - No text, letters or fine detail: image models garble lettering, and detail vanishes at home-screen size.
 - Square corners only. iOS rounds the corners itself.

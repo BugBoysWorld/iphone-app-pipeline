@@ -143,7 +143,7 @@ if [ "$(uname -m)" = "arm64" ]; then ok "Apple Silicon"; else warn "Intel Mac: t
 for f in templates/CLAUDE.md templates/app-CLAUDE.md templates/settings.json templates/launchagent.plist \
          templates/fastlane/Appfile templates/fastlane/Fastfile templates/fastlane/.env \
          templates/android/app-build-snippet.gradle.kts tools/android.sh \
-         tools/check-setup.sh tools/gen-image.py tools/start-claude-rc.sh tools/verify-asc-key.rb; do
+         tools/check-setup.sh tools/finish-image.sh tools/gen-image.py tools/start-claude-rc.sh tools/verify-asc-key.rb; do
   [ -f "$REPO_DIR/$f" ] || die "Missing $f. Run setup.sh from inside the cloned repo."
 done
 ok "Repo files present"
@@ -360,7 +360,7 @@ install_rendered "$REPO_DIR/templates/fastlane/Appfile"   "$T/fastlane/Appfile"
 install_file     "$REPO_DIR/templates/fastlane/Fastfile"  "$T/fastlane/Fastfile"
 install_file     "$REPO_DIR/templates/fastlane/.env"      "$T/fastlane/.env"
 install_rendered "$REPO_DIR/templates/android/app-build-snippet.gradle.kts" "$T/android/app-build-snippet.gradle.kts"
-for t in android.sh check-setup.sh gen-image.py start-claude-rc.sh verify-asc-key.rb; do
+for t in android.sh check-setup.sh finish-image.sh gen-image.py start-claude-rc.sh verify-asc-key.rb; do
   install_file "$REPO_DIR/tools/$t" "$T/tools/$t" 755
 done
 
@@ -450,15 +450,26 @@ fi
 step "Draw Things (optional, for icons and images)"
 if [ -d "/Applications/Draw Things.app" ]; then
   ok "Draw Things installed"
-  if curl -s -m 3 -o /dev/null http://127.0.0.1:7860; then
-    ok "Draw Things API answering"
+  MCP_CODE="$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:7861/mcp 2>/dev/null)"
+  if [ -n "$MCP_CODE" ] && [ "$MCP_CODE" != "000" ]; then
+    ok "Draw Things MCP server answering on port 7861"
+    if claude mcp get drawthings >/dev/null 2>&1; then
+      ok "Claude Code knows the drawthings MCP server"
+    else
+      run claude mcp add --scope user --transport http drawthings http://127.0.0.1:7861/mcp \
+        && [ "$DRY" -eq 0 ] && ok "Registered the drawthings MCP server with Claude Code (all projects)"
+      todo "Restart the Claude session so it picks up the Draw Things tools: tmux kill-session -t apps (it restarts within 5 minutes)"
+    fi
+  elif curl -s -m 3 -o /dev/null http://127.0.0.1:7860; then
+    ok "Draw Things HTTP API answering on port 7860 (fallback mode)"
+    todo "Recommended: Draw Things > Settings > API Server > Protocol: MCP (port 7861), then run ./setup.sh again"
   else
-    todo "In Draw Things: download and load a model (FLUX.1 schnell is fast), then Settings > turn on API Server (port 7860)"
+    todo "In Draw Things: download and load a model, then Settings > API Server: turn it on with Protocol MCP (port 7861), then run ./setup.sh again"
   fi
 else
   info "Without Draw Things, Claude gives each app a plain placeholder icon."
   if [ "$DRY" -eq 0 ] && yesno "Open the Draw Things download page?" n; then open "https://drawthings.ai"; fi
-  todo "Optional: install Draw Things, load a model, and turn on Settings > API Server"
+  todo "Optional: install Draw Things, load a model, and turn on Settings > API Server with Protocol MCP"
 fi
 
 # =====================================================================
