@@ -196,7 +196,7 @@ TestFlight processing takes about 10–30 minutes after an upload. TestFlight em
 
 Claude makes app icons and artwork with [Draw Things](https://drawthings.ai) on the Mac, for free. For each new app it makes four icon options in the app's `design/icons/` folder and pushes them, so you can look at them in the GitHub app and pick one. It can also adjust one ("same icon, but orange") without starting over. Icons come out 1024×1024 with no transparency, square corners (iOS rounds them) and no text (image models garble lettering).
 
-**Set up Draw Things (once):** download and load a model, then **Settings → API Server**: turn it on and set **Protocol** to **MCP** (port 7861). Then run `./setup.sh` again. It registers Draw Things' built-in MCP server with Claude Code, so Claude can use its `generate_image`, `edit_image` and `list_models` tools directly. Restart the Claude session afterward (`tmux kill-session -t apps`; it comes back within 5 minutes).
+**Set up Draw Things (once):** download and load a model, then **Settings → API Server**: turn it on and set **Protocol** to **MCP** (port 7861). Then run `./setup.sh` again. It registers Draw Things' built-in MCP server with Claude Code, so Claude can use its `generate_image`, `edit_image` and `list_models` tools directly. Setup restarts the Claude session for you so the tools are there right away.
 
 - **HTTP mode still works:** if Draw Things is set to HTTP (port 7860) instead, Claude falls back to `gen-image.py`. Only one protocol runs at a time.
 - **Shared Secret:** optional. The server only listens on this Mac (127.0.0.1). Turning on the secret stops other apps on the Mac from using it, but then Claude Code needs the secret too. That isn't wired up yet, so leave it off for now.
@@ -264,7 +264,7 @@ You don't need to do anything special: the Claude app on your phone talks to the
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Claude built a **web app** instead of an iPhone app | The session wasn't the Mac session (it was a new cloud session), or it started before `CLAUDE.md` existed | In the Claude app, pick the **iPhone Apps** session. Restart it: `tmux kill-session -t apps`, then `launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc` |
+| Claude built a **web app** instead of an iPhone app | The session wasn't the Mac session (it was a new cloud session), or it started before `CLAUDE.md` existed | In the Claude app, pick the **iPhone Apps** session. Restart it: `tmux kill-session -t apps; launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc` |
 | "Cloud signing permission error" / "No profiles found" on Ship it | API key isn't Admin | Make a new key with the **Admin** role and run `./setup.sh` again with its Key ID. Revoke the old key |
 | Bundle ID isn't in the New App list | Bundle ID not registered yet | Ask Claude to run `fastlane register_bundle`, or register it by hand (see "Doing steps 1 and 3 by hand") |
 | Upload refused: "bundle ID not found" | No app record yet | Create the app record, then Ship it again |
@@ -280,9 +280,17 @@ You don't need to do anything special: the Claude app on your phone talks to the
 | `android.sh ship` says App Distribution isn't set up | One-time Firebase step not done | Firebase console → your project → App Distribution → **Get started**, then "Ship Android" again |
 | Android testers didn't get an email | They're not in the "friends" group | Run `./setup.sh` again and add their emails, or add them in Firebase console → App Distribution → Testers & Groups |
 | Testers must uninstall to update | The build was signed with a different key | Restore `~/.androidkeys` from your backup. Keep that folder backed up |
-| `JAVA_HOME` or `ANDROID_HOME` not set | Terminal opened before setup added them | Open a new Terminal window, or restart the session: `tmux kill-session -t apps` |
-| Draw Things "can't reach", or no `drawthings` tools | App closed, API Server off, or the session started before Draw Things | Open Draw Things → Settings → **API Server** on, Protocol **MCP**. Then restart the session: `tmux kill-session -t apps` |
+| `JAVA_HOME` or `ANDROID_HOME` not set | Terminal opened before setup added them | Open a new Terminal window, or restart the session: `tmux kill-session -t apps; launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc` |
+| Draw Things "can't reach", or no `drawthings` tools | App closed, API Server off, or the session started before Draw Things | Open Draw Things → Settings → **API Server** on, Protocol **MCP**. Then restart the session: `tmux kill-session -t apps; launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc` |
 | `claude plugin install …` says "not found" | Not needed | `setup.sh` copies grill-me straight from [mattpocock/skills](https://github.com/mattpocock/skills) |
+
+**Restart the Claude session right away** (instead of waiting up to 5 minutes for the login agent):
+
+```bash
+tmux kill-session -t apps; launchctl kickstart -k gui/$(id -u)/local.iphone-app-pipeline.claude-rc
+```
+
+After a restart, pick the new session in the Claude app. If it doesn't appear, run `tmux attach -t apps`, press the spacebar and scan the QR code again.
 
 Check everything at any time:
 

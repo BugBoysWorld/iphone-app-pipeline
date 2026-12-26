@@ -38,6 +38,7 @@ warn() { printf "  ${Y}!${N} %s\n" "$1"; }
 die()  { printf "\n  ${R}✘ %s${N}\n\n" "$1"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 MANUAL=()   # manual steps still open, printed at the end
+NEED_RESTART=0   # set when the Claude session must restart to pick up new tools or settings
 todo() { MANUAL+=("$1"); }
 
 # run CMD...  (prints instead of running in --dry-run)
@@ -458,7 +459,7 @@ if [ -d "/Applications/Draw Things.app" ]; then
     else
       run claude mcp add --scope user --transport http drawthings http://127.0.0.1:7861/mcp \
         && [ "$DRY" -eq 0 ] && ok "Registered the drawthings MCP server with Claude Code (all projects)"
-      todo "Restart the Claude session so it picks up the Draw Things tools: tmux kill-session -t apps (it restarts within 5 minutes)"
+      NEED_RESTART=1
     fi
   elif curl -s -m 3 -o /dev/null http://127.0.0.1:7860; then
     ok "Draw Things HTTP API answering on port 7860 (fallback mode)"
@@ -600,7 +601,17 @@ else
     rm -f "$TMP_AENV"
   fi
   save_conf
+  NEED_RESTART=1
   todo "Android developer verification: when Google requires it in the US (planned for 2027), verify once at the Android Developer Console and register each app"
+fi
+
+# Restart the always-on session now if this run added tools or settings it needs (no 5-minute wait).
+if [ "$NEED_RESTART" -eq 1 ] && [ "$DRY" -eq 0 ]; then
+  info "Restarting the Claude session so it picks up the new tools and settings..."
+  tmux kill-session -t apps 2>/dev/null
+  launchctl kickstart -k "gui/$(id -u)/$LABEL" 2>/dev/null
+  for _ in 1 2 3 4 5; do tmux has-session -t apps 2>/dev/null && break; sleep 2; done
+  if tmux has-session -t apps 2>/dev/null; then ok "Claude session restarted"; else warn "Session didn't come back yet; it will within 5 minutes (or run: launchctl kickstart -k gui/\$(id -u)/$LABEL)"; fi
 fi
 
 # =====================================================================
